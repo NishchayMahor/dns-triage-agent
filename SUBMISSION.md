@@ -112,7 +112,32 @@ Turning off thinking on Qwen was a different trade. It made the local agent 3.6x
 
 The fix for the slow tool was not a better retry. It was remembering. Once crt.sh fails, the tool skips it for 5 minutes and tells the agent it was skipped, so only the first run pays the timeout.
 
-TODO: v3 table (Claude with breaker; Qwen with breaker and thinking back on).
+| | Claude v1 | Claude v2 | Claude v3 |
+|---|---|---|---|
+| Median run time | 11.0 s | 22.5 s | **5.8 s** |
+| p95 run time | 42.8 s | 40.6 s | 14.0 s |
+| Share of time in tools | 62% | 75% | 20% |
+| Median input tokens | 5,502 | 2,560 | 2,782 |
+| Alerts where runs disagreed | 2 of 8 | 0 of 8 | 1 of 8 |
+
+crt.sh was still down for the whole v3 run (31 of 34 calls failed or were skipped), and it no longer mattered: the median `cert_history` span took 0.00 seconds, because it was skipped. Only 4 of 34 calls took longer than a second. The median run went from 22.5 seconds to 5.8, about half of the v1 baseline, and now 80% of the time is the model thinking, which is where I want it.
+
+One more thing the traces showed: even with "do not retry" in the tool result, Claude still asked for `cert_history` again 6 times. Those calls now show up as 0 ms spans with `tool.cache_hit = true`, so they cost nothing, but it is a good reminder that a polite message in a tool result is a hint, not a guarantee. The cache is what actually enforced it.
+
+For the local model I turned thinking back on and kept the tool fixes:
+
+| | Qwen v1 | Qwen v2 (no thinking) | Qwen v3 (thinking + fixes) |
+|---|---|---|---|
+| Median run time | 136.9 s | 37.5 s | 101.9 s |
+| Max input tokens in one run | 31,230 | 6,536 | 7,298 |
+| Turns with no tool call | 1 | 20 | 2 |
+| Alerts where runs disagreed | 2 of 8 | 4 of 8 | 2 of 8 |
+
+It is 26% faster than v1, purely from smaller tool results, and the worst-case context dropped from 31k tokens to 7k. It got the tunneling alert (malicious, 3 of 3) and the lookalike phishing domain right this time. It still thinks a server resolving a crypto mining pool every 30 seconds overnight is benign, in all 3 runs. 97% of its time is model time, so on this laptop the only real lever left is the model itself.
+
+### The crash I only found because of Sentry
+
+Halfway through the first local v3 run, `mlx_lm.server` ran out of GPU memory (a Metal "Insufficient Memory" error) and every request after that came back as a 404. My script was running unattended and the terminal output got swallowed. Sentry did not miss it: all the dead runs were grouped into a single issue, `NotFoundError: Error code: 404`, with 21 events, each one linked to the trace of the run that died. Restarting the server with a capped prompt cache (`--prompt-cache-size 2`) fixed it, and the rerun finished all 24 runs.
 
 ## Traces and Screenshots
 
@@ -122,6 +147,7 @@ TODO screenshots:
 3. A v2 trace with the 16.7 second retry pattern.
 4. A v3 trace where `cert_history` is skipped in milliseconds.
 5. A Qwen v1 trace with a 60 second `chat` span from thinking tokens.
+6. The `NotFoundError` issue with 21 events from the local server crash.
 
 ## Bonus
 
