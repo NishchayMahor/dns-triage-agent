@@ -59,7 +59,12 @@ def main():
     backend = Backend(**BACKENDS[a.backend], **({"thinking": False} if a.no_thinking else {}))
     for r in range(a.runs):
         for alert in alerts:
-            s = triage(backend, alert, f"r{r}-{uuid.uuid4().hex[:6]}", log, fixes=a.fixes)
+            try:
+                s = triage(backend, alert, f"r{r}-{uuid.uuid4().hex[:6]}", log, fixes=a.fixes)
+            except Exception as e:  # one failed run (e.g. local server OOM) should not end the batch
+                sentry_sdk.capture_exception(e)
+                print(f"{alert['id']} run{r}: FAILED {type(e).__name__}: {str(e)[:120]}", flush=True)
+                continue
             print(f"{s['alert']} run{r}: {s['verdict']} ({s['confidence']}) {s['steps']} steps {s['dur']:.1f}s", flush=True)
     sentry_sdk.flush()
     print("wrote", out)
