@@ -16,6 +16,8 @@ A small agent that triages DNS security alerts. You give it an alert like "41 wo
 
 Then it calls `submit_verdict` with benign, suspicious or malicious, a confidence and a reason.
 
+I picked DNS because I have done this kind of triage by hand at work. It is the same three lookups every time, then a judgment call, which makes it a good fit for a small agent and an easy thing to check when the agent gets it wrong.
+
 I ran the same agent on two engines:
 
 - **Claude Haiku 5.5** over the API
@@ -133,7 +135,7 @@ For the local model I turned thinking back on and kept the tool fixes:
 | Turns with no tool call | 1 | 20 | 2 |
 | Alerts where runs disagreed | 2 of 8 | 4 of 8 | 2 of 8 |
 
-It is 26% faster than v1, purely from smaller tool results, and the worst-case context dropped from 31k tokens to 7k. It got the tunneling alert (malicious, 3 of 3) and the lookalike phishing domain right this time. It still thinks a server resolving a crypto mining pool every 30 seconds overnight is benign, in all 3 runs. 97% of its time is model time, so on this laptop the only real lever left is the model itself.
+It is 26% faster than v1, purely from smaller tool results, and the worst-case context dropped from 31k tokens to 7k. It now calls the tunneling alert malicious in all 3 runs (v1 said suspicious), and it mostly stopped flagging the GitHub CI traffic (benign in 2 of 3 runs, v1 said suspicious every time). It still thinks a server resolving a crypto mining pool every 30 seconds overnight is benign, in all 3 runs. 97% of its time is model time, so on this laptop the only real lever left is the model itself.
 
 ### The crash I only found because of Sentry
 
