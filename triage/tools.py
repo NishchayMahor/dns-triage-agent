@@ -50,6 +50,42 @@ def cert_history(domain: str) -> list | dict:
     return r.json()
 
 
+def cert_history_v2(domain: str) -> dict:
+    """v2: short timeout, one retry, and a summary instead of the raw crt.sh dump."""
+    reg = registered_domain(domain)
+    last = None
+    for attempt in range(2):
+        try:
+            r = HTTP.get("https://crt.sh/", params={"q": reg, "output": "json"}, timeout=8.0)
+            if r.status_code >= 500 or r.status_code in (404, 429):
+                last = f"HTTP {r.status_code}"
+                time.sleep(1.5)
+                continue
+            r.raise_for_status()
+            rows = r.json()
+            names = sorted({n for row in rows for n in row.get("name_value", "").split("\n")})
+            dates = sorted(row["not_before"] for row in rows if row.get("not_before"))
+            return {"domain": reg, "certs": len(rows), "first_seen": dates[0] if dates else None,
+                    "last_seen": dates[-1] if dates else None, "distinct_names": len(names),
+                    "sample_names": names[:10], "issuers": sorted({row.get("issuer_name", "")[:60] for row in rows})[:5]}
+        except httpx.TimeoutException:
+            last = "timeout"
+    return {"domain": reg, "unavailable": True,
+            "note": f"crt.sh is not answering ({last}). Do not retry; decide with the other evidence."}
+
+
+def rdap_v2(domain: str) -> dict:
+    """v2: keep only the fields the triage uses."""
+    out = rdap(domain)
+    if not out.get("objectClassName"):
+        return out
+    events = {e.get("eventAction"): e.get("eventDate") for e in out.get("events", [])}
+    registrar = next((e for e in out.get("entities", []) if "registrar" in e.get("roles", [])), {})
+    name = next((v[3] for v in (registrar.get("vcardArray") or [None, []])[1] if v and v[0] == "fn"), None)
+    return {"domain": out.get("ldhName", "").lower(), "registered": True, "created": events.get("registration"),
+            "expires": events.get("expiration"), "registrar": name, "status": out.get("status", [])}
+
+
 TOOLS = {
     "resolve": {
         "fn": resolve,

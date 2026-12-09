@@ -30,6 +30,8 @@ def main():
     p.add_argument("--runs", type=int, default=1)
     p.add_argument("--alerts", default="", help="comma-separated alert ids, default all")
     p.add_argument("--tag", default="v1")
+    p.add_argument("--fixes", action="store_true", help="v2: tool fixes + cache")
+    p.add_argument("--no-thinking", action="store_true", help="turn off Qwen3 thinking (local backend)")
     p.add_argument("--sentry-test-error", action="store_true", help="raise a test error after init")
     a = p.parse_args()
 
@@ -50,10 +52,10 @@ def main():
         f.write(json.dumps({**rec, "tag": a.tag, "backend": a.backend}) + "\n")
         f.flush()
 
-    backend = Backend(**BACKENDS[a.backend])
+    backend = Backend(**BACKENDS[a.backend], **({"thinking": False} if a.no_thinking else {}))
     for r in range(a.runs):
         for alert in alerts:
-            s = triage(backend, alert, f"r{r}-{uuid.uuid4().hex[:6]}", log)
+            s = triage(backend, alert, f"r{r}-{uuid.uuid4().hex[:6]}", log, fixes=a.fixes)
             print(f"{s['alert']} run{r}: {s['verdict']} ({s['confidence']}) {s['steps']} steps {s['dur']:.1f}s", flush=True)
     sentry_sdk.flush()
     print("wrote", out)

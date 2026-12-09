@@ -14,7 +14,7 @@ import openai
 import sentry_sdk
 from sentry_sdk.ai.utils import set_conversation_id
 
-from .tools import TOOLS, run_tool
+from .tools import TOOLS, cert_history_v2, rdap_v2, run_tool
 
 AGENT_NAME = "dns-triage"
 log_ = logging.getLogger("triage")
@@ -36,8 +36,8 @@ def tool_schemas_anthropic():
 class Backend:
     """Wraps one model API behind a common step() -> (text, tool_calls, usage)."""
 
-    def __init__(self, kind: str, model: str, base_url: str | None = None):
-        self.kind, self.model = kind, model
+    def __init__(self, kind: str, model: str, base_url: str | None = None, thinking: bool = True):
+        self.kind, self.model, self.thinking = kind, model, thinking
         if kind == "openai":
             self.client = openai.OpenAI(base_url=base_url, api_key="local")
         else:
@@ -51,7 +51,9 @@ class Backend:
     def step(self, messages):
         if self.kind == "openai":
             r = self.client.chat.completions.create(model=self.model, messages=messages,
-                                                    tools=tool_schemas_openai(), max_tokens=2048)
+                                                    tools=tool_schemas_openai(), max_tokens=2048,
+                                                    extra_body=None if self.thinking else
+                                                    {"chat_template_kwargs": {"enable_thinking": False}})
             m = r.choices[0].message
             calls = [(c.id, c.function.name, c.function.arguments) for c in (m.tool_calls or [])]
             messages.append(m.model_dump(exclude_none=True))
@@ -72,11 +74,14 @@ class Backend:
                 {"type": "tool_result", "tool_use_id": cid, "content": content} for cid, content in results]})
 
 
-def triage(backend: Backend, alert: dict, run_id: str, log, max_steps: int = 10) -> dict:
+V2_TOOLS = {"cert_history": cert_history_v2, "rdap": rdap_v2}
+
+
+def triage(backend: Backend, alert: dict, run_id: str, log, max_steps: int = 10, fixes: bool = False) -> dict:
     conv = f"{alert['id']}-{backend.model.split('/')[-1]}-{run_id}"
     set_conversation_id(conv)
     messages = backend.start(alert["text"])
-    verdict, steps, seen_calls = None, 0, []
+    verdict, steps, seen_calls, cache = None, 0, [], {}
     t0 = time.perf_counter()
     with sentry_sdk.start_span(name=f"invoke_agent {AGENT_NAME}", attributes={
             "sentry.op": "gen_ai.invoke_agent", "gen_ai.operation.name": "invoke_agent",
@@ -108,8 +113,19 @@ def triage(backend: Backend, alert: dict, run_id: str, log, max_steps: int = 10)
                         out, ok = json.dumps({"error": "arguments were not valid JSON"}), False
                     elif name == "submit_verdict":
                         verdict, out, ok = args, json.dumps({"ok": True}), True
+                    elif fixes and (name, json.dumps(args, sort_keys=True)) in cache:
+                        out, ok = cache[(name, json.dumps(args, sort_keys=True))]
+                        tspan.set_attribute("tool.cache_hit", True)
+                    elif fixes and name in V2_TOOLS:
+                        try:
+                            out, ok = json.dumps(V2_TOOLS[name](**args)), True
+                        except Exception as e:
+                            out, ok = json.dumps({"error": f"{type(e).__name__}: {e}"[:300]}), False
+                        ok = ok and '"unavailable": true' not in out
                     else:
                         out, ok = run_tool(name, args)
+                    if fixes and name != "submit_verdict":
+                        cache[(name, json.dumps(args, sort_keys=True))] = (out, ok)
                     tspan.set_attribute("gen_ai.tool.call.result", out[:2000])
                     tspan.set_attribute("tool.result.chars", len(out))
                     if not ok:
