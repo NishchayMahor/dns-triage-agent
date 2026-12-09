@@ -50,9 +50,16 @@ def cert_history(domain: str) -> list | dict:
     return r.json()
 
 
+BREAKER = {"enabled": False, "down_until": 0.0, "cooldown": 300.0}
+
+
 def cert_history_v2(domain: str) -> dict:
-    """v2: short timeout, one retry, and a summary instead of the raw crt.sh dump."""
+    """v2: short timeout, one retry, and a summary instead of the raw crt.sh dump.
+    v3 adds a circuit breaker: after crt.sh fails, skip it for a few minutes instead of paying the timeout again."""
     reg = registered_domain(domain)
+    if BREAKER["enabled"] and time.time() < BREAKER["down_until"]:
+        return {"domain": reg, "unavailable": True, "skipped": True,
+                "note": "crt.sh failed in the last few minutes, so this lookup was skipped. Decide with the other evidence."}
     last = None
     for attempt in range(2):
         try:
@@ -70,6 +77,7 @@ def cert_history_v2(domain: str) -> dict:
                     "sample_names": names[:10], "issuers": sorted({row.get("issuer_name", "")[:60] for row in rows})[:5]}
         except httpx.TimeoutException:
             last = "timeout"
+    BREAKER["down_until"] = time.time() + BREAKER["cooldown"]
     return {"domain": reg, "unavailable": True,
             "note": f"crt.sh is not answering ({last}). Do not retry; decide with the other evidence."}
 

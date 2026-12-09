@@ -31,6 +31,7 @@ def main():
     p.add_argument("--alerts", default="", help="comma-separated alert ids, default all")
     p.add_argument("--tag", default="v1")
     p.add_argument("--fixes", action="store_true", help="v2: tool fixes + cache")
+    p.add_argument("--breaker", action="store_true", help="v3: circuit breaker for crt.sh")
     p.add_argument("--no-thinking", action="store_true", help="turn off Qwen3 thinking (local backend)")
     p.add_argument("--sentry-test-error", action="store_true", help="raise a test error after init")
     a = p.parse_args()
@@ -52,6 +53,9 @@ def main():
         f.write(json.dumps({**rec, "tag": a.tag, "backend": a.backend}) + "\n")
         f.flush()
 
+    if a.breaker:
+        from triage.tools import BREAKER
+        BREAKER["enabled"] = True
     backend = Backend(**BACKENDS[a.backend], **({"thinking": False} if a.no_thinking else {}))
     for r in range(a.runs):
         for alert in alerts:
