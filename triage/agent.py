@@ -5,6 +5,7 @@ The agent run and each tool call get manual spans (gen_ai.invoke_agent, gen_ai.e
 Every step is also written to a local JSONL file so the numbers in the write-up can be checked.
 """
 import json
+import logging
 import time
 import uuid
 
@@ -16,6 +17,7 @@ from sentry_sdk.ai.utils import set_conversation_id
 from .tools import TOOLS, run_tool
 
 AGENT_NAME = "dns-triage"
+log_ = logging.getLogger("triage")
 
 SYSTEM = """You are a DNS security analyst triaging an alert from a network's DNS logs.
 Use the tools to gather evidence about the domains in the alert, then call submit_verdict once.
@@ -112,6 +114,7 @@ def triage(backend: Backend, alert: dict, run_id: str, log, max_steps: int = 10)
                     tspan.set_attribute("tool.result.chars", len(out))
                     if not ok:
                         tspan.status = "error"
+                        log_.warning("tool %s failed: %s", name, out[:200])
                 log({"conv": conv, "alert": alert["id"], "model": backend.model, "step": steps, "kind": "tool",
                      "tool": name, "args": raw_args, "dur": time.perf_counter() - ts, "ok": ok,
                      "result_chars": len(out), "repeat": (name, raw_args) in seen_calls})

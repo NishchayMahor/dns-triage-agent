@@ -4,6 +4,7 @@
   uv run python run.py --backend claude --runs 3
 """
 import argparse
+import logging
 import json
 import os
 import pathlib
@@ -12,6 +13,7 @@ import uuid
 
 import sentry_sdk
 from dotenv import load_dotenv
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 from triage.agent import Backend, triage
 
@@ -24,15 +26,19 @@ BACKENDS = {
 def main():
     load_dotenv()
     p = argparse.ArgumentParser()
-    p.add_argument("--backend", choices=BACKENDS, required=True)
+    p.add_argument("--backend", choices=BACKENDS, default="claude")
     p.add_argument("--runs", type=int, default=1)
     p.add_argument("--alerts", default="", help="comma-separated alert ids, default all")
     p.add_argument("--tag", default="v1")
+    p.add_argument("--sentry-test-error", action="store_true", help="raise a test error after init")
     a = p.parse_args()
 
     if os.getenv("SENTRY_DSN"):
         sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], traces_sample_rate=1.0,
-                        environment=a.tag, release=f"dns-triage@{a.tag}")
+                        environment=a.tag, release=f"dns-triage@{a.tag}",
+                        integrations=[LoggingIntegration(level=logging.WARNING)])
+    if a.sentry_test_error:
+        raise RuntimeError(f"Sentry test error {int(time.time())}")
     alerts = json.load(open("triage/alerts.json"))
     if a.alerts:
         alerts = [x for x in alerts if x["id"] in a.alerts.split(",")]
