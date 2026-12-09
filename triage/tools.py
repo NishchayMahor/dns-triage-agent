@@ -1,0 +1,93 @@
+"""Tools the triage agent can call. All data comes from public sources:
+public DNS (1.1.1.1), rdap.org and crt.sh. Nothing here talks to any private system."""
+import json
+import time
+
+import dns.exception
+import dns.resolver
+import httpx
+
+_resolver = dns.resolver.Resolver(configure=False)
+_resolver.nameservers = ["1.1.1.1", "8.8.8.8"]
+_resolver.lifetime = 4.0
+
+HTTP = httpx.Client(timeout=30.0, headers={"User-Agent": "dns-triage-demo/0.1"}, follow_redirects=True)
+
+
+def registered_domain(domain: str) -> str:
+    parts = domain.strip(".").lower().split(".")
+    return ".".join(parts[-2:])
+
+
+def resolve(domain: str, rtype: str = "A") -> dict:
+    try:
+        ans = _resolver.resolve(domain, rtype)
+        return {"domain": domain, "type": rtype, "status": "NOERROR",
+                "answers": [r.to_text() for r in ans], "ttl": ans.rrset.ttl}
+    except dns.resolver.NXDOMAIN:
+        return {"domain": domain, "type": rtype, "status": "NXDOMAIN", "answers": []}
+    except dns.resolver.NoAnswer:
+        return {"domain": domain, "type": rtype, "status": "NOERROR", "answers": []}
+    except dns.resolver.NoNameservers:
+        return {"domain": domain, "type": rtype, "status": "SERVFAIL", "answers": []}
+    except dns.exception.Timeout:
+        return {"domain": domain, "type": rtype, "status": "TIMEOUT", "answers": []}
+
+
+def rdap(domain: str) -> dict:
+    reg = registered_domain(domain)
+    r = HTTP.get(f"https://rdap.org/domain/{reg}")
+    if r.status_code == 404:
+        return {"domain": reg, "registered": False}
+    r.raise_for_status()
+    return r.json()
+
+
+def cert_history(domain: str) -> list | dict:
+    reg = registered_domain(domain)
+    r = HTTP.get("https://crt.sh/", params={"q": reg, "output": "json"})
+    r.raise_for_status()
+    return r.json()
+
+
+TOOLS = {
+    "resolve": {
+        "fn": resolve,
+        "description": "Resolve a domain over public DNS. Returns status (NOERROR/NXDOMAIN/SERVFAIL/TIMEOUT) and answers.",
+        "parameters": {"type": "object", "properties": {
+            "domain": {"type": "string"},
+            "rtype": {"type": "string", "enum": ["A", "AAAA", "CNAME", "MX", "TXT", "NS"]}},
+            "required": ["domain"]},
+    },
+    "rdap": {
+        "fn": rdap,
+        "description": "Registration data (RDAP) for the domain's registered name: registrar, creation date, status.",
+        "parameters": {"type": "object", "properties": {"domain": {"type": "string"}}, "required": ["domain"]},
+    },
+    "cert_history": {
+        "fn": cert_history,
+        "description": "Certificate Transparency history from crt.sh for the registered domain.",
+        "parameters": {"type": "object", "properties": {"domain": {"type": "string"}}, "required": ["domain"]},
+    },
+    "submit_verdict": {
+        "fn": None,
+        "description": "Finish the triage. Call exactly once when you are confident.",
+        "parameters": {"type": "object", "properties": {
+            "verdict": {"type": "string", "enum": ["benign", "suspicious", "malicious"]},
+            "confidence": {"type": "number", "description": "0 to 1"},
+            "reason": {"type": "string"}},
+            "required": ["verdict", "confidence", "reason"]},
+    },
+}
+
+
+def run_tool(name: str, args: dict, max_chars: int = 20000) -> tuple[str, bool]:
+    """Run a tool and return (result_text, ok). The v1 agent caps output at 20k chars."""
+    spec = TOOLS.get(name)
+    if spec is None or spec["fn"] is None:
+        return json.dumps({"error": f"unknown tool {name}"}), False
+    try:
+        out = spec["fn"](**args)
+        return json.dumps(out)[:max_chars], True
+    except Exception as e:  # tool errors go back to the model as text
+        return json.dumps({"error": f"{type(e).__name__}: {e}"[:500]}), False

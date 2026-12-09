@@ -1,0 +1,10 @@
+[
+  {"id": "A1", "text": "Build server 10.20.1.15 made 1,900 queries for github.com and objects.githubusercontent.com in 10 minutes during a CI run."},
+  {"id": "A2", "text": "41 workstations queried xjq7v2kd9zplm.com, qw8rzt2nbx0v.net and 30 similar random-looking names in the last hour. Most answers were NXDOMAIN."},
+  {"id": "A3", "text": "Host 10.20.7.88 sent 600 TXT queries for long hex labels under the same parent, e.g. 4f6a9c21e07b8d33aa19.c2.dnslog-sink.net, over 15 minutes."},
+  {"id": "A4", "text": "A finance laptop resolved paypa1-secure-login.com right after opening an email attachment."},
+  {"id": "A5", "text": "Many hosts queried login.microsoftonline.com and aadcdn.msftauth.net at 9 AM on Monday."},
+  {"id": "A6", "text": "A database server 10.20.9.4 resolved pool.supportxmr.com every 30 seconds overnight."},
+  {"id": "A7", "text": "A web server resolved api.telegram.org for the first time ever, then made outbound HTTPS connections to it every 5 minutes."},
+  {"id": "A8", "text": "A developer laptop resolved a random subdomain of ngrok-free.app and kept a long-lived connection open for 3 hours."}
+]

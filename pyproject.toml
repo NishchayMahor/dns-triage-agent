@@ -1,0 +1,14 @@
+[project]
+name = "dns-triage-agent"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic>=2.19.0",
+    "dnspython>=2.9.2",
+    "httpx>=0.29.0",
+    "mlx-lm>=0.32.2",
+    "openai>=3.66.0",
+    "python-dotenv>=1.2.4",
+    "sentry-sdk>=3.0.2",
+]

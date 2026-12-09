@@ -1,0 +1,57 @@
+"""Run the triage agent over the alert set.
+
+  uv run python run.py --backend mlx --runs 3
+  uv run python run.py --backend claude --runs 3
+"""
+import argparse
+import json
+import os
+import pathlib
+import time
+import uuid
+
+import sentry_sdk
+from dotenv import load_dotenv
+
+from triage.agent import Backend, triage
+
+BACKENDS = {
+    "mlx": dict(kind="openai", model="Qwen/Qwen3-1.7B", base_url="http://localhost:8899/v1"),
+    "claude": dict(kind="anthropic", model="claude-haiku-5-5"),
+}
+
+
+def main():
+    load_dotenv()
+    p = argparse.ArgumentParser()
+    p.add_argument("--backend", choices=BACKENDS, required=True)
+    p.add_argument("--runs", type=int, default=1)
+    p.add_argument("--alerts", default="", help="comma-separated alert ids, default all")
+    p.add_argument("--tag", default="v1")
+    a = p.parse_args()
+
+    if os.getenv("SENTRY_DSN"):
+        sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], traces_sample_rate=1.0,
+                        environment=a.tag, release=f"dns-triage@{a.tag}")
+    alerts = json.load(open("triage/alerts.json"))
+    if a.alerts:
+        alerts = [x for x in alerts if x["id"] in a.alerts.split(",")]
+    out = pathlib.Path("results") / f"{a.tag}-{a.backend}-{int(time.time())}.jsonl"
+    out.parent.mkdir(exist_ok=True)
+    f = out.open("w")
+
+    def log(rec):
+        f.write(json.dumps({**rec, "tag": a.tag, "backend": a.backend}) + "\n")
+        f.flush()
+
+    backend = Backend(**BACKENDS[a.backend])
+    for r in range(a.runs):
+        for alert in alerts:
+            s = triage(backend, alert, f"r{r}-{uuid.uuid4().hex[:6]}", log)
+            print(f"{s['alert']} run{r}: {s['verdict']} ({s['confidence']}) {s['steps']} steps {s['dur']:.1f}s", flush=True)
+    sentry_sdk.flush()
+    print("wrote", out)
+
+
+if __name__ == "__main__":
+    main()
