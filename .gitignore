@@ -1,3 +1,7 @@
 .venv/
 .env
 __pycache__/
+demo/vo*.wav
+demo/frame*.png
+demo/seg*.mp4
+demo/list.txt
