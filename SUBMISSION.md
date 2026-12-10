@@ -143,13 +143,28 @@ Halfway through the first local v3 run, `mlx_lm.server` ran out of GPU memory (a
 
 ## Traces and Screenshots
 
-TODO screenshots:
-1. A v1 trace waterfall: short `chat` spans next to the 30 second red `execute_tool cert_history` span.
-2. The Conversations list: titles, tokens and cost per triage, with Qwen at $0.
-3. A v2 trace with the 16.7 second retry pattern.
-4. A v3 trace where `cert_history` is skipped in milliseconds.
-5. A Qwen v1 trace with a 60 second `chat` span from thinking tokens.
-6. The `NotFoundError` issue with 21 events from the local server crash.
+(Images live in `screenshots/` in the repo. Upload each one into the dev.to editor before publishing.)
+
+![Agents overview](screenshots/0-agents-overview.jpg)
+The Agents page for the project: 175 agent runs, 754 tool calls, and $0.07 of Claude spend across every run in this post. The pink slices in the tool chart are `cert_history`.
+
+![v1: a 30 second failed cert_history call](screenshots/1-v1-cert-history-30s.jpg)
+v1, the Telegram alert on Claude. `cert_history` hangs for 30.34 s and fails, and the agent calls it again right after. The whole triage takes 38.7 s.
+
+![Conversations list](screenshots/2-conversations.jpg)
+One conversation per alert run. Sentry writes the titles itself, and the cost column is empty for the local Qwen runs.
+
+![v2: the retry costs 16.7 seconds](screenshots/3-v2-retry-16s.jpg)
+Same alert in v2. The retry turns the failure into two 8 s timeouts (16.67 s), and the output tells the model not to retry. It listens, so the run drops to 22.3 s, but the wait is still there.
+
+![v3: the breaker skips the call](screenshots/4-v3-breaker-skip.jpg)
+Same alert in v3. crt.sh already failed a few minutes earlier, so the breaker skips the call in 0.3 ms. The run takes 5.6 s.
+
+![Qwen v1: a one minute chat span](screenshots/5-qwen-v1-thinking-chat.jpg)
+Local Qwen in v1. One `chat` span takes 1.03 minutes: 538 tokens in, 1.3K out, almost all of it thinking.
+
+![The out of memory crash as a Sentry issue](screenshots/6-oom-issue.jpg)
+When the MLX server ran out of GPU memory, every later request got a 404. Sentry grouped all 21 failures into one `NotFoundError` issue, tagged with release v3.
 
 ## Bonus
 
