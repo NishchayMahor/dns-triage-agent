@@ -31,7 +31,7 @@ TODO: embed link for demo/dns-triage-demo.mp4 (53 s, narrated). Upload it (YouTu
 
 ## Code
 
-TODO: repo link (going public after the post is ready).
+{% github NishchayMahor/dns-triage-agent %}
 
 The whole thing is about 400 lines of Python: `triage/agent.py` (the loop and the spans), `triage/tools.py` (the tools), `run.py` and `analyze.py`.
 
