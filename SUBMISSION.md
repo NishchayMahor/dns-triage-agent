@@ -1,6 +1,6 @@
 ---
 title: My retry fix made my DNS triage agent twice as slow, and the traces said so
-published: false
+published: true
 tags: devchallenge, sentrychallenge, ai, python
 ---
 
@@ -27,7 +27,7 @@ The alerts are 8 synthetic cases I wrote using public domains: CI traffic to Git
 
 ## Demo
 
-TODO: embed link for demo/dns-triage-demo.mp4 (53 s, narrated). Upload it (YouTube unlisted works with dev.to's `{% youtube %}` tag) and paste the link here.
+{% youtube iHiigsKIRxE %}
 
 ## Code
 

@@ -30,3 +30,5 @@ Flags: `--fixes` (v2: compact tool output, retry with short timeout, per-run cac
 - `gen_ai.invoke_agent`: one manual span per triage run, grouped into a Conversation per alert run
 
 Every step is also written to `results/<tag>-<backend>-<ts>.jsonl` so the numbers can be checked without Sentry.
+
+Write-up: https://dev.to/nishchaymahor/my-retry-fix-made-my-dns-triage-agent-twice-as-slow-and-the-traces-said-so-5hj
