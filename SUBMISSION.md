@@ -27,7 +27,7 @@ The alerts are 8 synthetic cases I wrote using public domains: CI traffic to Git
 
 ## Demo
 
-TODO: 60 second screen recording. Terminal run on the left, the same run showing up in Sentry's Conversations view on the right.
+TODO: embed link for demo/dns-triage-demo.mp4 (53 s, narrated). Upload it (YouTube unlisted works with dev.to's `{% youtube %}` tag) and paste the link here.
 
 ## Code
 
