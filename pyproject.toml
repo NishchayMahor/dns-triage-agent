@@ -1,7 +1,7 @@
 [project]
 name = "dns-triage-agent"
 version = "0.1.0"
-description = "Add your description here"
+description = "DNS alert triage agent with Sentry Agent Tracing (hosted or local LLM)"
 requires-python = ">=3.13"
 dependencies = [
     "anthropic>=2.19.0",
